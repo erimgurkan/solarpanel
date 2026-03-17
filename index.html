@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Nature Simulation</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; }
+        canvas { display: block; }
+        #sidebar-right {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: flex-end;
+            width: fit-content;
+            max-height: calc(100vh - 80px);
+            overflow-y: auto;
+            scrollbar-width: none;
+            z-index: 1000;
+        }
+        #sidebar-right::-webkit-scrollbar { display: none; }
+
+        #ui-container, #energy-hud, #hud-container, #azimuth-container {
+            position: relative;
+            top: auto;
+            right: auto;
+            left: auto;
+            background: rgba(26, 28, 30, 0.95);
+            color: #e2e2e2;
+            padding: 10px;
+            border-radius: 8px;
+            font-family: 'Inter', sans-serif;
+            border: 1px solid #333;
+            width: 160px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            pointer-events: auto;
+            user-select: none;
+        }
+        .ui-title { 
+            margin-bottom: 8px; 
+            font-weight: 600; 
+            font-size: 9px; 
+            text-transform: uppercase; 
+            letter-spacing: 0.8px; 
+            color: #e2e2e2;
+            border-bottom: 1px solid #333;
+            padding-bottom: 4px;
+        }
+        .grid-info { 
+            font-size: 7.5px; 
+            color: #555; 
+            text-align: center;
+            font-family: monospace;
+            margin-top: -4px;
+            margin-bottom: 8px;
+            opacity: 0.8;
+        }
+        .grid-selector {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 3px;
+            margin-bottom: 6px;
+        }
+        .grid-cell {
+            width: 28px;
+            height: 28px;
+            background: #2a2d30;
+            border: 1px solid #3f4245;
+            border-radius: 2px;
+            transition: background 0.15s, border-color 0.15s;
+            cursor: pointer;
+        }
+        .grid-cell:hover {
+            border-color: #555;
+            background: #36393d;
+        }
+        .grid-cell.active { 
+            background: #4a9eff; 
+            border-color: #6fb6ff; 
+            box-shadow: inset 0 0 4px rgba(0,0,0,0.2);
+        }
+        /* Mouse üzerindeyken seçili (mavi) olanları gizle */
+        .grid-selector:hover .grid-cell.active {
+            background: #2a2d30;
+            border-color: #3f4245;
+            box-shadow: none;
+        }
+        .grid-cell.highlight { 
+            background: #3e444b; 
+            border-color: #4a9eff; 
+        }
+        .angle-control {
+            margin-top: 6px;
+            text-align: center;
+        }
+        .angle-input-group {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            margin-bottom: 4px;
+        }
+        .angle-input {
+            background: #2a2d30;
+            border: 1px solid #3f4245;
+            color: #4a9eff;
+            width: 40px;
+            font-size: 10px;
+            text-align: center;
+            border-radius: 2px;
+            padding: 2px;
+            font-family: monospace;
+        }
+        .angle-slider {
+            width: 100%;
+            cursor: pointer;
+            accent-color: #4a9eff;
+            height: 3px;
+        }
+        .slider-label {
+            font-size: 9px;
+            color: #888;
+            margin-bottom: 6px;
+            display: block;
+            text-transform: uppercase;
+            text-align: center;
+            letter-spacing: 0.5px;
+        }
+
+        #hud-container {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        #hud-container .hud-label {
+            font-size: 8px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        #hud-container .hud-value-row {
+            display: flex;
+            align-items: baseline;
+            gap: 2px;
+        }
+        #hud-container .hud-value {
+            font-size: 16px;
+            font-weight: 600;
+            color: #4a9eff;
+        }
+        #hud-container .hud-unit {
+            font-size: 10px;
+            color: #666;
+        }
+        .hud-section { margin-bottom: 12px; }
+        .hud-section:last-child { margin-bottom: 0; }
+        .hud-section-title {
+            font-size: 8px;
+            color: #e2e2e2;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 4px;
+            margin-bottom: 6px;
+        }
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+        .hud-label { font-size: 9px; color: #888; }
+        .hud-value { 
+            font-size: 10px; 
+            color: #4a9eff; 
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+        }
+        .hud-main-value {
+            font-size: 18px;
+            color: #4a9eff;
+            font-weight: 700;
+            margin-top: 5px;
+            text-align: center;
+        }
+        .hud-unit { font-size: 10px; color: #666; margin-left: 2px; }
+        /* --- SETTINGS BUTTON --- */
+        #settings-btn {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 44px;
+            height: 44px;
+            background: rgba(26, 28, 30, 0.9);
+            border: 1px solid #3f4245;
+            border-radius: 50%;
+            color: #e2e2e2;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+            z-index: 1000;
+        }
+        #settings-btn:hover {
+            background: #2a2d30;
+            border-color: #4a9eff;
+            transform: rotate(45deg) scale(1.05);
+            color: #4a9eff;
+            box-shadow: 0 0 15px rgba(74, 158, 255, 0.3);
+        }
+        #settings-btn svg { width: 22px; height: 22px; }
+
+        /* --- SETTINGS MODAL --- */
+        #modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(6px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        #modal-overlay.active { display: flex; opacity: 1; }
+
+        #settings-modal {
+            background: #1a1c1e;
+            width: 90%;
+            max-width: 1200px;
+            height: auto;
+            max-height: 90%;
+            display: flex;
+            flex-direction: column;
+            border-radius: 12px;
+            border: 1px solid #333;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+            padding: 24px;
+            transform: scale(0.8) translateY(20px);
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            box-sizing: border-box;
+        }
+        #modal-overlay.active #settings-modal {
+            transform: scale(1) translateY(0);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 12px;
+            flex-shrink: 0;
+            position: relative;
+        }
+        .modal-title {
+            font-family: 'Inter', sans-serif;
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #e2e2e2;
+            text-align: center;
+        }
+        #close-modal {
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: #888;
+            cursor: pointer;
+            font-size: 20px;
+            padding: 5px;
+            transition: color 0.2s;
+            line-height: 1;
+        }
+        #close-modal:hover { color: #ff4a4a; }
+
+        .modal-body {
+            flex: 1;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            grid-template-rows: auto;
+            gap: 15px;
+            overflow-y: auto;
+            background: rgba(0,0,0,0.2);
+            border-radius: 8px;
+            align-content: start;
+        }
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            padding-top: 20px;
+            border-top: 1px solid #333;
+            margin-top: 10px;
+        }
+        .save-btn {
+            background: #4a9eff;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+        }
+        .save-btn:hover {
+            background: #6fb6ff;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(74, 158, 255, 0.3);
+        }
+        .save-btn:active {
+            transform: translateY(0);
+        }
+        .param-box {
+            background: #2a2d30;
+            border: 1px solid #3f4245;
+            border-radius: 6px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+        .param-box:hover {
+            border-color: #4a9eff;
+            background: #33363a;
+        }
+        .param-label {
+            font-size: 9px;
+            color: #ffffff;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .param-input {
+            background: #1a1c1e;
+            border: 1px solid #333;
+            color: #4a9eff;
+            padding: 4px;
+            border-radius: 4px;
+            font-size: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            width: 100%;
+            box-sizing: border-box;
+            outline: none;
+        }
+        .param-input-container {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .param-value {
+            font-size: 8px;
+            color: #4a9eff;
+            font-family: 'JetBrains Mono', monospace;
+            min-width: 25px;
+            text-align: right;
+        }
+        /* Custom Slider Styling */
+        input[type=range].param-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            background: #1a1c1e;
+            border-radius: 2px;
+            outline: none;
+            border: 1px solid #333;
+        }
+        input[type=range].param-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
+            background: #4a9eff;
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+            transition: transform 0.1s;
+        }
+        input[type=range].param-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+    </style>
+</head>
+<body>
+    <div id="sidebar-right">
+        <!-- SOLAR ARRAY LAYOUT -->
+        <div id="ui-container">
+            <div class="ui-title">Solar Array Layout</div>
+            <div class="grid-selector" id="gridSelector">
+                <div class="grid-cell" data-x="1" data-y="1"></div>
+                <div class="grid-cell" data-x="2" data-y="1"></div>
+                <div class="grid-cell" data-x="3" data-y="1"></div>
+                <div class="grid-cell" data-x="1" data-y="2"></div>
+                <div class="grid-cell" data-x="2" data-y="2"></div>
+                <div class="grid-cell" data-x="3" data-y="2"></div>
+                <div class="grid-cell" data-x="1" data-y="3"></div>
+                <div class="grid-cell" data-x="2" data-y="3"></div>
+                <div class="grid-cell" data-x="3" data-y="3"></div>
+            </div>
+            <div class="grid-info" id="gridDisplay">Selection: 1 x 1</div>
+            
+            <div class="angle-control">
+                <span class="slider-label">Sun Elevation Angle</span>
+                <div class="angle-input-group">
+                    <input type="number" class="angle-input" id="angleInput" value="90" min="0" max="90">
+                    <span style="font-size: 10px; color: #666;">DEG</span>
+                </div>
+                <input type="range" class="angle-slider" id="angleSlider" min="0" max="90" value="90">
+            </div>
+        </div>
+
+        <!-- ARRAY AZIMUTH (NEW) -->
+        <div id="azimuth-container">
+            <div class="ui-title">Array Azimuth</div>
+            <div class="angle-control">
+                <div class="angle-input-group">
+                    <input type="number" class="angle-input" id="azimuthInput" value="0" min="0" max="360">
+                    <span style="font-size: 10px; color: #666;">DEG</span>
+                </div>
+                <input type="range" class="angle-slider" id="azimuthSlider" min="0" max="360" value="0">
+            </div>
+        </div>
+
+        <!-- PANEL SURFACE ANGLE -->
+        <div id="hud-container">
+            <div class="hud-label">Panel Surface Angle</div>
+            <div class="hud-value-row">
+                <div class="hud-value" id="angleDisplay">--.-</div>
+                <span class="hud-unit">°</span>
+            </div>
+        </div>
+
+        <!-- ENERGY HUD -->
+        <div id="energy-hud">
+            <div class="hud-section">
+                <div class="hud-section-title">Solar Geometry</div>
+                <div class="hud-row"><span class="hud-label">Elevation:</span><span class="hud-value" id="hud-elev">0.0°</span></div>
+                <div class="hud-row"><span class="hud-label">AOI:</span><span class="hud-value" id="hud-aoi">0.0°</span></div>
+                <div class="hud-row" style="margin-top:4px; border-top:1px solid #333; padding-top:4px;"><span class="hud-label" style="font-size:8px;">SYSTEM METRICS:</span></div>
+                <div class="hud-row"><span class="hud-label">Capacity (STC):</span><span class="hud-value" id="hud-kwp" style="color:#6fb6ff">0.0 kWp</span></div>
+                <div class="hud-row"><span class="hud-label">1-Year Yield:</span><span class="hud-value" id="hud-yield12" style="color:#6fb6ff">0.0 MWh</span></div>
+                <div class="hud-row"><span class="hud-label">ROI (Years):</span><span class="hud-value" id="hud-payback" style="color:#6fb6ff">0.0</span></div>
+            </div>
+            <div class="hud-section">
+                <div class="hud-section-title">Irradiance (W/m²)</div>
+                <div class="hud-row"><span class="hud-label">Beam:</span><span class="hud-value" id="hud-gb">0</span></div>
+                <div class="hud-row"><span class="hud-label">Diffuse:</span><span class="hud-value" id="hud-gd">0</span></div>
+                <div class="hud-row"><span class="hud-label">Albedo:</span><span class="hud-value" id="hud-gr">0</span></div>
+                <div class="hud-row" style="margin-top:2px; border-top:1px solid #222; padding-top:2px;">
+                    <span class="hud-label" style="font-weight: 600; color: #aaa;">Effective:</span>
+                    <span class="hud-value" id="hud-geff" style="color:#6fb6ff">0</span>
+                </div>
+            </div>
+            <div class="hud-section">
+                <div class="hud-section-title">System Metrics</div>
+                <div class="hud-row"><span class="hud-label">Cell Temp:</span><span class="hud-value" id="hud-tcell">25.0°C</span></div>
+                <div class="hud-row"><span class="hud-label">Eff. (Real):</span><span class="hud-value" id="hud-eff-real">20.0%</span></div>
+            </div>
+            <div class="hud-section" style="margin-top:8px;">
+                <div class="hud-section-title">Total Output Power</div>
+                <div class="hud-main-value" id="hud-pwr">0.00 <span class="hud-unit">kW</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Button -->
+    <button id="settings-btn" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+    </button>
+
+    <!-- Settings Modal Overlay -->
+    <div id="modal-overlay">
+        <div id="settings-modal">
+            <div class="modal-header">
+                <span class="modal-title">Settings</span>
+                <button id="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <!-- Row 1 -->
+                <div class="param-box">
+                    <div class="param-label">CELL TYPE</div>
+                    <select class="param-input" id="param-cell-type">
+                        <option value="mono">Monocrystalline</option>
+                        <option value="poly">Polycrystalline</option>
+                        <option value="thin">Amorphous</option>
+                    </select>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Panel Efficiency (η)</div>
+                    <div class="param-input-container">
+                        <input type="range" class="param-slider" id="param-efficiency" min="0" max="30" step="0.1" value="20">
+                        <span class="param-value" id="val-efficiency">20%</span>
+                    </div>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Panel Area (A)</div>
+                    <div class="param-input-container">
+                        <input type="range" class="param-slider" id="param-area" min="0.5" max="10" step="0.1" value="2.0">
+                        <span class="param-value" id="val-area">2.0m²</span>
+                    </div>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Temp. Coefficient (β)</div>
+                    <div class="param-input-container">
+                        <input type="range" class="param-slider" id="param-beta" min="-0.6" max="-0.1" step="0.01" value="-0.4">
+                        <span class="param-value" id="val-beta">-0.4%/°C</span>
+                    </div>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">NOCT</div>
+                    <div class="param-input-container">
+                        <input type="number" class="param-input" id="param-noct" value="45" step="0.5" min="30" max="60">
+                        <span class="param-value">°C</span>
+                    </div>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Linke Turbidity (T_L)</div>
+                    <div class="param-input-container">
+                        <input type="range" class="param-slider" id="param-turbidity" min="2" max="6" step="0.1" value="3">
+                        <span class="param-value" id="val-turbidity">3.0</span>
+                    </div>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Cloudiness (C)</div>
+                    <div class="param-input-container">
+                        <input type="range" class="param-slider" id="param-cloud" min="0" max="1" step="0.01" value="0">
+                        <span class="param-value" id="val-cloud">0.00</span>
+                    </div>
+                </div>
+                <!-- Row 2 -->
+                <div class="param-box">
+                    <div class="param-label">Ambient Temp. (T_amb)</div>
+                    <div class="param-input-container">
+                        <input type="number" class="param-input" id="param-tamb" value="25" step="1" min="-20" max="50">
+                        <span class="param-value">°C</span>
+                    </div>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Ground Albedo (ρ)</div>
+                    <select class="param-input" id="param-albedo">
+                        <option value="0.2">Grass (0.2)</option>
+                        <option value="0.35">Sand (0.35)</option>
+                        <option value="0.8">Snow (0.8)</option>
+                        <option value="0.1">Asphalt (0.1)</option>
+                    </select>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Inverter Eff. (η_inv)</div>
+                    <div class="param-input-container">
+                        <input type="range" class="param-slider" id="param-inv-eff" min="90" max="100" step="0.1" value="96">
+                        <span class="param-value" id="val-inv-eff">96%</span>
+                    </div>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Cable Loss (L_cable)</div>
+                    <div class="param-input-container">
+                        <input type="range" class="param-slider" id="param-cable-loss" min="0" max="5" step="0.1" value="2">
+                        <span class="param-value" id="val-cable-loss">2%</span>
+                    </div>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Shading Loss (L_shade)</div>
+                    <div class="param-input-container">
+                        <input type="range" class="param-slider" id="param-shade-loss" min="0" max="100" step="1" value="0">
+                        <span class="param-value" id="val-shade-loss">0%</span>
+                    </div>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Dirt Loss (L_dirt)</div>
+                    <select class="param-input" id="param-dirt-loss">
+                        <option value="0">Clean (0%)</option>
+                        <option value="2">Light (2%)</option>
+                        <option value="5">Moderate (5%)</option>
+                        <option value="10">Heavy (10%)</option>
+                    </select>
+                </div>
+                <div class="param-box">
+                    <div class="param-label">Mismatch Loss (L_mismatch)</div>
+                    <div class="param-input-container">
+                        <input type="range" class="param-slider" id="param-mismatch-loss" min="0" max="5" step="0.1" value="2">
+                        <span class="param-value" id="val-mismatch-loss">2%</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="save-btn" id="save-settings">SAVE</button>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script>
+        // --- INITIALIZATION ---
+        const scene = new THREE.Scene();
+        let solarFieldGroup = new THREE.Group();
+        scene.add(solarFieldGroup);
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+        camera.position.set(0, 12, 35);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.0;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.target.set(0, 5, 0);
+        controls.maxPolarAngle = Math.PI / 2; // Yer altına girmeyi engeller, ufukta durur
+        controls.minDistance = 5;
+        controls.maxDistance = 150;
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // --- SKY ---
+        const skyGeo = new THREE.SphereGeometry(800, 32, 32);
+        const skyMat = new THREE.ShaderMaterial({
+            uniforms: {
+                topColor: { value: new THREE.Color(0x3366aa) }, // Biraz daha derin mavi
+                bottomColor: { value: new THREE.Color(0x88ccff) },
+                offset: { value: 20 },
+                exponent: { value: 0.5 }
+            },
+            vertexShader: `
+                varying vec3 vWorldPosition;
+                void main() {
+                    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+                    vWorldPosition = worldPosition.xyz;
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                }
+            `,
+            fragmentShader: `
+                uniform vec3 topColor;
+                uniform vec3 bottomColor;
+                uniform float offset;
+                uniform float exponent;
+                varying vec3 vWorldPosition;
+                void main() {
+                    float h = normalize(vWorldPosition + offset).y;
+                    gl_FragColor = vec4(mix(bottomColor, topColor, max(pow(max(h, 0.0), exponent), 0.0)), 1.0);
+                }
+            `,
+            side: THREE.BackSide
+        });
+        scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+        // --- STYLIZED LOW-POLY SUN ---
+        let sunGroup = new THREE.Group();
+        function createSun() {
+            const sunGeo = new THREE.IcosahedronGeometry(15, 0);
+            const sunMat = new THREE.MeshBasicMaterial({ color: 0xffffaa });
+            const sunCore = new THREE.Mesh(sunGeo, sunMat);
+            sunGroup.add(sunCore);
+
+            const rayMat = new THREE.MeshBasicMaterial({ 
+                color: 0xffcc00, 
+                transparent: true, 
+                opacity: 0.6,
+                side: THREE.DoubleSide 
+            });
+
+            for (let i = 0; i < 12; i++) {
+                const rayLen = 30 + Math.random() * 20;
+                const rayGeo = new THREE.ConeGeometry(2, rayLen, 4);
+                const ray = new THREE.Mesh(rayGeo, rayMat);
+                ray.position.y = rayLen / 2 + 5;
+                const pivot = new THREE.Group();
+                pivot.rotation.z = (i / 12) * Math.PI * 2;
+                pivot.rotation.x = Math.random() * Math.PI;
+                pivot.add(ray);
+                pivot.userData.rotationSpeed = 0.005 + Math.random() * 0.01;
+                sunGroup.add(pivot);
+            }
+            scene.add(sunGroup);
+        }
+        createSun();
+
+        // --- SOLAR CYCLE CONTROL (Angle Based) ---
+        let currentAngle = 90;
+        let targetAngle = 90;
+        let sunElevationRad = Math.PI / 2; // Initial sun elevation in radians (90 degrees)
+
+        function updateSolarCycle(angle) {
+            // angle: 0 (East) to 180 (West)
+            // 0 -> Z+ (300), 90 -> Y+ (300), 180 -> Z- (-300)
+            const rad = (angle / 180) * Math.PI;
+            const radius = 300;
+            
+            const z = Math.cos(rad) * radius;
+            const y = Math.sin(rad) * radius;
+            
+            sunGroup.position.set(0, y, z);
+            sunLight.position.copy(sunGroup.position);
+
+            // Gündüz/Gece kontrolü (Biraz pay bırakalım)
+            const isDay = angle > -5 && angle < 185;
+            sunGroup.visible = true; // Açıya bağlı görünürlük zaten Y ile sağlanacak
+
+            // Işık şiddeti (90 derecede max)
+            const sunIntensity = Math.max(0, Math.sin(rad)) * 1.8;
+            sunLight.intensity = sunIntensity;
+
+            // Store actual solar elevation (angle from horizon: 0 to PI/2)
+            // rad goes from 0 to PI, but elevation peaks at 90 (PI/2)
+            sunElevationRad = Math.max(0, Math.asin(Math.min(1.0, Math.sin(rad))));
+
+            // Sky Renkleri
+            const dayTop = new THREE.Color(0x3366aa);
+            const dayBottom = new THREE.Color(0x88ccff);
+            const sunsetTop = new THREE.Color(0x1a2a44);
+            const sunsetBottom = new THREE.Color(0xff6622);
+            const nightTop = new THREE.Color(0x050510);
+            const nightBottom = new THREE.Color(0x0a0a20);
+
+            let currentTop, currentBottom;
+            
+            // Açı bazlı renkler
+            if (angle <= 20) { // Gündoğumu (Sunrise)
+                const t = angle / 20;
+                currentTop = sunsetTop.clone().lerp(dayTop, t);
+                currentBottom = sunsetBottom.clone().lerp(dayBottom, t);
+            } else if (angle > 20 && angle < 160) { // Gündüz
+                currentTop = dayTop;
+                currentBottom = dayBottom;
+            } else if (angle >= 160) { // Günbatımı (Sunset)
+                const t = (angle - 160) / 20;
+                currentTop = dayTop.clone().lerp(sunsetTop, t);
+                currentBottom = dayBottom.clone().lerp(sunsetBottom, t);
+            } else { // Night (angles outside 0-180 range, if any)
+                currentTop = nightTop;
+                currentBottom = nightBottom;
+            }
+
+            skyMat.uniforms.topColor.value.copy(currentTop);
+            skyMat.uniforms.bottomColor.value.copy(currentBottom);
+        }
+
+        // --- LIGHTING ---
+        const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.8);
+        sunLight.position.copy(sunGroup.position);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 1;
+        sunLight.shadow.camera.far = 800;
+        sunLight.shadow.camera.left = -200;
+        sunLight.shadow.camera.right = 200;
+        sunLight.shadow.camera.top = 200;
+        sunLight.shadow.camera.bottom = -200;
+        scene.add(sunLight);
+
+        scene.add(new THREE.AmbientLight(0x8899aa, 0.6));
+
+        const hemiLight = new THREE.HemisphereLight(0x87ceeb, 0x3a6b2a, 0.4);
+        scene.add(hemiLight);
+
+        // --- GROUND ---
+        function createGround() {
+            const groundGeo = new THREE.PlaneGeometry(600, 600);
+            const groundMat = new THREE.MeshStandardMaterial({
+                color: 0x3a7a25, // Grass green
+                roughness: 0.95,
+                metalness: 0.0,
+            });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = 0;
+            ground.receiveShadow = true;
+            scene.add(ground);
+        }
+
+        // --- MOUNTAINS ---
+        function createMountains() {
+            const layers = [
+                { dist: 280, peakCount: 8, maxH: 90, color: 0x2a3a5a },
+                { dist: 200, peakCount: 6, maxH: 60, color: 0x334a3a },
+                { dist: 140, peakCount: 5, maxH: 35, color: 0x3d5a30 },
+            ];
+
+            layers.forEach(layer => {
+                for (let p = 0; p < layer.peakCount; p++) {
+                    const angle = (2 * Math.PI * p / layer.peakCount) + Math.random() * 0.4;
+                    const dist = layer.dist + Math.random() * 30;
+                    const height = layer.maxH * (0.5 + Math.random() * 0.5);
+                    const baseRadius = height * (0.6 + Math.random() * 0.4);
+
+                    const geo = new THREE.ConeGeometry(baseRadius, height, 7 + Math.floor(Math.random()*4));
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: layer.color,
+                        roughness: 0.95,
+                        flatShading: true,
+                    });
+                    const mountain = new THREE.Mesh(geo, mat);
+                    mountain.position.set(
+                        Math.cos(angle) * dist,
+                        height / 2 - 2,
+                        Math.sin(angle) * dist
+                    );
+                    mountain.rotation.x = (Math.random() - 0.5) * 0.1;
+                    mountain.rotation.z = (Math.random() - 0.5) * 0.1;
+                    mountain.castShadow = true;
+                    mountain.receiveShadow = true;
+                    scene.add(mountain);
+                }
+            });
+        }
+
+        // --- TREES ---
+        function createTree(x, z) {
+            const group = new THREE.Group();
+
+            const trunkH = 1.5 + Math.random() * 1.5;
+            const trunkGeo = new THREE.CylinderGeometry(0.15, 0.25, trunkH, 6);
+            const trunkMat = new THREE.MeshStandardMaterial({
+                color: 0x5a3a1a, roughness: 0.9, flatShading: true
+            });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = trunkH / 2;
+            trunk.castShadow = true;
+            group.add(trunk);
+
+            const leafColor = new THREE.Color(0x2d6b20).lerp(
+                new THREE.Color(0x4a8a30), Math.random()
+            );
+            const leafMat = new THREE.MeshStandardMaterial({
+                color: leafColor, roughness: 0.8, flatShading: true
+            });
+
+            [0, 1, 2].forEach(i => {
+                const radius = 2.5 - i * 0.5;
+                const height = 3 + i * 0.5;
+                const leafGeo = new THREE.ConeGeometry(radius, height, 7);
+                const leaves = new THREE.Mesh(leafGeo, leafMat);
+                leaves.position.y = trunkH + 1.5 + i * 1.8;
+                leaves.castShadow = true;
+                group.add(leaves);
+            });
+
+            group.position.set(x, 0, z);
+            group.rotation.y = Math.random() * Math.PI * 2;
+            const scale = 0.7 + Math.random() * 0.8;
+            group.scale.setScalar(scale);
+            scene.add(group);
+        }
+
+        function createForest() {
+            for (let i = 0; i < 120; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 25 + Math.random() * 120;
+                const x = Math.cos(angle) * dist;
+                const z = Math.sin(angle) * dist;
+                if (dist > 20) {
+                    createTree(x, z);
+                }
+            }
+        }
+
+        // --- BUSHES ---
+        function createBushes() {
+            for (let i = 0; i < 120; i++) { // Sayıyı artırdım
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 12 + Math.random() * 90; // Biraz daha dışa çektim
+                const x = Math.cos(angle) * dist;
+                const z = Math.sin(angle) * dist;
+
+                const geo = new THREE.SphereGeometry(
+                    0.5 + Math.random() * 0.7, 6, 5
+                );
+                const mat = new THREE.MeshStandardMaterial({
+                    color: new THREE.Color(0x2d5a18).lerp(
+                        new THREE.Color(0x4a7a25), Math.random()
+                    ),
+                    roughness: 1.0,
+                    flatShading: true,
+                });
+                const bush = new THREE.Mesh(geo, mat);
+                bush.position.set(x, 0.3, z);
+                bush.scale.y = 0.6 + Math.random() * 0.3;
+                bush.castShadow = true;
+                bush.receiveShadow = true;
+                scene.add(bush);
+            }
+        }
+
+        // --- STONES ---
+        function createStones() {
+            for (let i = 0; i < 60; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 15 + Math.random() * 110;
+                const x = Math.cos(angle) * dist;
+                const z = Math.sin(angle) * dist;
+
+                const size = 0.4 + Math.random() * 0.8;
+                const geo = new THREE.IcosahedronGeometry(size, 0);
+                const colorVal = 0x666666 + Math.floor(Math.random() * 0x222222);
+                const mat = new THREE.MeshStandardMaterial({
+                    color: colorVal,
+                    roughness: 0.9,
+                    flatShading: true
+                });
+                const stone = new THREE.Mesh(geo, mat);
+                stone.position.set(x, size * 0.4, z);
+                stone.rotation.set(Math.random(), Math.random(), Math.random());
+                stone.scale.y = 0.6 + Math.random() * 0.4;
+                stone.castShadow = true;
+                stone.receiveShadow = true;
+                scene.add(stone);
+            }
+        }
+
+        // --- GRASS ---
+        function createGrass() {
+            const bladeGeo = new THREE.PlaneGeometry(0.15, 0.6);
+            const bladeMat = new THREE.MeshStandardMaterial({
+                color: 0x4a7a28,
+                roughness: 1.0,
+                side: THREE.DoubleSide,
+                alphaTest: 0.1,
+            });
+
+            const count = 2000;
+            const instancedGrass = new THREE.InstancedMesh(bladeGeo, bladeMat, count);
+            const dummy = new THREE.Object3D();
+
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 3 + Math.random() * 100;
+                dummy.position.set(
+                    Math.cos(angle) * dist,
+                    0.3,
+                    Math.sin(angle) * dist
+                );
+                dummy.rotation.y = Math.random() * Math.PI;
+                dummy.rotation.z = (Math.random() - 0.5) * 0.4;
+                dummy.scale.set(
+                    0.8 + Math.random() * 0.4,
+                    0.7 + Math.random() * 0.6,
+                    1
+                );
+                dummy.updateMatrix();
+                instancedGrass.setMatrixAt(i, dummy.matrix);
+            }
+            instancedGrass.instanceMatrix.needsUpdate = true;
+            instancedGrass.receiveShadow = true;
+            scene.add(instancedGrass);
+        }
+
+        // --- CLOUDS ---
+        function createClouds() {
+            for (let i = 0; i < 12; i++) {
+                const group = new THREE.Group();
+                const mat = new THREE.MeshStandardMaterial({
+                    color: 0xffffff, transparent: true, opacity: 0.88, roughness: 1.0
+                });
+
+                const sphereCount = 3 + Math.floor(Math.random() * 3);
+                for (let j = 0; j < sphereCount; j++) {
+                    const geo = new THREE.SphereGeometry(
+                        5 + Math.random() * 8, 7, 5
+                    );
+                    const sphere = new THREE.Mesh(geo, mat);
+                    sphere.position.set(
+                        (Math.random() - 0.5) * 20,
+                        (Math.random() - 0.5) * 4,
+                        (Math.random() - 0.5) * 10
+                    );
+                    group.add(sphere);
+                }
+
+                group.position.set(
+                    (Math.random() - 0.5) * 400,
+                    60 + Math.random() * 40,
+                    (Math.random() - 0.5) * 400
+                );
+                group.userData.cloudSpeed = 0.02 + Math.random() * 0.03;
+                scene.add(group);
+            }
+        }
+
+        function createSolarPanel(x, z) {
+            const panelGroup = new THREE.Group();
+
+            // 1. Çerçeve (Alüminyum - Dark Grey) - Önceki boyuta geri dönüldü
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.9, roughness: 0.2 });
+            const frameThick = 0.05; 
+            const width = 3.33;    
+            const height = 5.0;    
+
+            // Kenar çerçeveleri
+            const sideLeft = new THREE.Mesh(new THREE.BoxGeometry(frameThick, height, frameThick), frameMat);
+            sideLeft.position.x = -width / 2;
+            panelGroup.add(sideLeft);
+
+            const sideRight = sideLeft.clone();
+            sideRight.position.x = width / 2;
+            panelGroup.add(sideRight);
+
+            const sideTop = new THREE.Mesh(new THREE.BoxGeometry(width, frameThick, frameThick), frameMat);
+            sideTop.position.y = height / 2;
+            panelGroup.add(sideTop);
+
+            const sideBottom = sideTop.clone();
+            sideBottom.position.y = -height / 2;
+            panelGroup.add(sideBottom);
+
+            // 2. Hücre Yüzeyi (Güneş Hücreleri ve Arka Yüzey - Hacimli hale getirildi)
+            const cellMat = new THREE.MeshStandardMaterial({
+                color: 0x0a1a3a,
+                metalness: 0.7,
+                roughness: 0.1,
+                emissive: 0x051025,
+                emissiveIntensity: 0.2
+            });
+            const backsheetMat = new THREE.MeshStandardMaterial({
+                color: 0xd0d0d0, // Teknik gri/beyaz arka yüzey
+                metalness: 0.2,
+                roughness: 0.8
+            });
+
+            // BoxGeometry kullanarak hacim kazandırıyoruz (Ön: Hücreler, Arka: Backsheet)
+            const cellsGeo = new THREE.BoxGeometry(width - 0.1, height - 0.1, 0.05);
+            // Materyal dizisi: [sağ, sol, üst, alt, ön, arka]
+            const materials = [frameMat, frameMat, frameMat, frameMat, cellMat, backsheetMat];
+            const cells = new THREE.Mesh(cellsGeo, materials);
+            cells.position.z = 0; // Merkeze al
+            panelGroup.add(cells);
+
+            // Grid Çizgileri
+            const gridMat = new THREE.MeshBasicMaterial({ color: 0x445566, transparent: true, opacity: 0.5 });
+            for (let i = 1; i < 5; i++) {
+                const lineH = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.15, 0.01), gridMat);
+                lineH.position.y = -height / 2 + (i * height / 5);
+                lineH.position.z = 0.03;
+                panelGroup.add(lineH);
+            }
+            for (let j = 1; j < 4; j++) {
+                const lineV = new THREE.Mesh(new THREE.PlaneGeometry(0.01, height - 0.15), gridMat);
+                lineV.position.x = -width / 2 + (j * width / 4);
+                lineV.position.z = 0.03;
+                panelGroup.add(lineV);
+            }
+
+            // 3. Destek Ayakları (Dikey)
+            const postMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.3 });
+            const singlePanelGroup = new THREE.Group();
+            singlePanelGroup.add(panelGroup);
+            
+            const postHeight = 2.5; 
+            const postGeo = new THREE.CylinderGeometry(0.1, 0.12, postHeight, 12);
+            
+            const post1 = new THREE.Mesh(postGeo, postMat);
+            post1.position.set(-1, postHeight / 2, 0); 
+            singlePanelGroup.add(post1);
+
+            const post2 = post1.clone();
+            post2.position.x = 1;
+            singlePanelGroup.add(post2);
+
+            // 4. Panel Açısı ve Konumu
+            panelGroup.rotation.x = -Math.PI / 3; 
+            panelGroup.position.set(0, 2.5, 0); 
+
+            // 5. Gizli Işın Sistemi (Future calculation)
+            const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
+            const rayMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2 });
+            const hiddenRay = new THREE.Line(rayGeo, rayMat);
+            hiddenRay.name = "hiddenSolarRay";
+            hiddenRay.visible = false; // Kullanıcı isteği: gizli kalsın
+            singlePanelGroup.add(hiddenRay);
+
+            singlePanelGroup.traverse(child => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                }
+            });
+
+            return singlePanelGroup;
+        }
+
+        let lastGridX = 1;
+        let lastGridY = 1;
+        let panelArea = 2.0;   // m² (Standard 400W-500W panel size)
+        let tempCoeff = -0.4;  // %/°C
+        let panelAzimuth = 0;  // degrees
+        
+        // Simulation Parameters
+        let noct = 45;
+        let turbidity = 3.0; // Standard clear sky
+        let cloudiness = 0.0;
+        let ambientTemp = 25;
+        let groundAlbedo = 0.2;
+        let inverterEff = 0.96;
+        let cableLoss = 0.02;
+        let shadeLoss = 0.0;
+        let dirtLoss = 0.0;
+        let mismatchLoss = 0.02;
+
+        // --- PERSISTENCE ---
+        function saveToLocalStorage() {
+            const settings = {
+                cellType: document.getElementById('param-cell-type').value,
+                efficiency: document.getElementById('param-efficiency').value,
+                area: document.getElementById('param-area').value,
+                beta: document.getElementById('param-beta').value,
+                noct: document.getElementById('param-noct').value,
+                turbidity: document.getElementById('param-turbidity').value,
+                cloudiness: document.getElementById('param-cloud').value,
+                tamb: document.getElementById('param-tamb').value,
+                albedo: document.getElementById('param-albedo').value,
+                invEff: document.getElementById('param-inv-eff').value,
+                cableLoss: document.getElementById('param-cable-loss').value,
+                shadeLoss: document.getElementById('param-shade-loss').value,
+                dirtLoss: document.getElementById('param-dirt-loss').value,
+                mismatchLoss: document.getElementById('param-mismatch-loss').value
+            };
+            localStorage.setItem('solar_sim_settings', JSON.stringify(settings));
+        }
+
+        function loadFromLocalStorage() {
+            const saved = localStorage.getItem('solar_sim_settings');
+            if (saved) {
+                const s = JSON.parse(saved);
+                if(s.cellType) document.getElementById('param-cell-type').value = s.cellType;
+                if(s.efficiency) document.getElementById('param-efficiency').value = s.efficiency;
+                if(s.area) document.getElementById('param-area').value = s.area;
+                if(s.beta) document.getElementById('param-beta').value = s.beta;
+                if(s.noct) document.getElementById('param-noct').value = s.noct;
+                if(s.turbidity) document.getElementById('param-turbidity').value = s.turbidity;
+                if(s.cloudiness) document.getElementById('param-cloud').value = s.cloudiness;
+                if(s.tamb) document.getElementById('param-tamb').value = s.tamb;
+                if(s.albedo) document.getElementById('param-albedo').value = s.albedo;
+                if(s.invEff) document.getElementById('param-inv-eff').value = s.invEff;
+                if(s.cableLoss) document.getElementById('param-cable-loss').value = s.cableLoss;
+                if(s.shadeLoss) document.getElementById('param-shade-loss').value = s.shadeLoss;
+                if(s.dirtLoss) document.getElementById('param-dirt-loss').value = s.dirtLoss;
+                if(s.mismatchLoss) document.getElementById('param-mismatch-loss').value = s.mismatchLoss;
+                applySettingsToSimulation();
+                updateUIFromSimulation();
+            }
+        }
+
+        function applySettingsToSimulation() {
+            // Get values from DOM directly for "Save" operation
+            panelArea = parseFloat(document.getElementById('param-area').value);
+            tempCoeff = parseFloat(document.getElementById('param-beta').value);
+            noct = parseFloat(document.getElementById('param-noct').value);
+            turbidity = parseFloat(document.getElementById('param-turbidity').value);
+            cloudiness = parseFloat(document.getElementById('param-cloud').value);
+            ambientTemp = parseFloat(document.getElementById('param-tamb').value);
+            groundAlbedo = parseFloat(document.getElementById('param-albedo').value);
+            inverterEff = parseFloat(document.getElementById('param-inv-eff').value) / 100;
+            cableLoss = parseFloat(document.getElementById('param-cable-loss').value) / 100;
+            shadeLoss = parseFloat(document.getElementById('param-shade-loss').value) / 100;
+            dirtLoss = parseFloat(document.getElementById('param-dirt-loss').value) / 100;
+            mismatchLoss = parseFloat(document.getElementById('param-mismatch-loss').value) / 100;
+            
+            updateSolarPanels(); // Area or position might have changed
+        }
+
+        function updateUIFromSimulation() {
+            // Sync all visual spans from current input values
+            document.getElementById('val-efficiency').textContent = document.getElementById('param-efficiency').value + '%';
+            document.getElementById('val-area').textContent = parseFloat(document.getElementById('param-area').value).toFixed(1) + 'm²';
+            document.getElementById('val-beta').textContent = parseFloat(document.getElementById('param-beta').value).toFixed(2) + '%/°C';
+            document.getElementById('val-turbidity').textContent = parseFloat(document.getElementById('param-turbidity').value).toFixed(1);
+            document.getElementById('val-cloud').textContent = parseFloat(document.getElementById('param-cloud').value).toFixed(2);
+            document.getElementById('val-inv-eff').textContent = document.getElementById('param-inv-eff').value + '%';
+            document.getElementById('val-cable-loss').textContent = document.getElementById('param-cable-loss').value + '%';
+            document.getElementById('val-shade-loss').textContent = document.getElementById('param-shade-loss').value + '%';
+            document.getElementById('val-mismatch-loss').textContent = document.getElementById('param-mismatch-loss').value + '%';
+        }
+
+        function updateSolarPanels(gridX, gridY) {
+            // Mevcut grid boyutlarını sakla (global olarak veya her seferinde hesapla)
+            const currentX = gridX || lastGridX || 1;
+            const currentY = gridY || lastGridY || 1;
+            lastGridX = currentX;
+            lastGridY = currentY;
+
+            const baseScale = Math.sqrt(panelArea / 16.65);
+            const spacingX = 3.33 * baseScale; 
+            const spacingZ = 5.0 * baseScale; 
+            
+            const startX = -((currentX - 1) * spacingX) / 2;
+            const startZ = -((currentY - 1) * spacingZ) / 2;
+
+            // Mevcut panelleri tutan bir harita oluştur (objeleri korumak için)
+            const currentPanels = {};
+            solarFieldGroup.children.forEach(child => {
+                if (!child.userData.isDisappearing) {
+                    currentPanels[child.userData.id] = child;
+                }
+            });
+
+            // Gerekli olan panelleri belirle
+            const neededIds = new Set();
+            for (let i = 0; i < currentX; i++) {
+                for (let j = 0; j < currentY; j++) {
+                    const tx = startX + (i * spacingX);
+                    const tz = startZ + (j * spacingZ);
+                    const id = `${tx.toFixed(2)}_${tz.toFixed(2)}`;
+                    neededIds.add(id);
+
+                    if (currentPanels[id]) {
+                        // Zaten var, hedef pozisyonu güncelle (sliding için)
+                        currentPanels[id].userData.targetScale = 1;
+                        currentPanels[id].userData.areaScale = baseScale;
+                        currentPanels[id].userData.targetX = tx;
+                        currentPanels[id].userData.targetZ = tz;
+                        currentPanels[id].rotation.y = (panelAzimuth * Math.PI / 180);
+                    } else {
+                        // Yeni ekle
+                        const panel = createSolarPanel(tx, tz);
+                        panel.scale.set(0.001, 0.001, 0.001);
+                        panel.userData.targetScale = 1;
+                        panel.userData.areaScale = baseScale;
+                        panel.userData.targetX = tx;
+                        panel.userData.targetZ = tz;
+                        panel.userData.id = id;
+                        panel.rotation.y = (panelAzimuth * Math.PI / 180);
+                        solarFieldGroup.add(panel);
+                    }
+                }
+            }
+
+            // Artık gerekmeyenleri yok olmaya gönder
+            solarFieldGroup.children.forEach(child => {
+                if (!neededIds.has(child.userData.id)) {
+                    child.userData.isDisappearing = true;
+                    child.userData.targetScale = 0.001;
+                }
+            });
+        }
+
+        // --- EXECUTION ---
+        createGround();
+        createMountains();
+        createForest();
+        createBushes();
+        createStones();
+        createGrass();
+        createClouds();
+        updateSolarPanels(1, 1);
+
+        // --- UI Listeners (Grid Selector) ---
+        const uiCells = document.querySelectorAll('.grid-cell');
+        const info = document.getElementById('gridDisplay');
+
+        uiCells.forEach(cell => {
+            cell.addEventListener('mouseover', () => {
+                const tx = parseInt(cell.dataset.x);
+                const ty = parseInt(cell.dataset.y);
+                highlightGrid(tx, ty);
+            });
+
+            cell.addEventListener('click', () => {
+                const tx = parseInt(cell.dataset.x);
+                const ty = parseInt(cell.dataset.y);
+                setActiveGrid(tx, ty);
+                updateSolarPanels(tx, ty);
+            });
+        });
+
+        // Mouse dışarı çıktığında önizlemeyi (highlight) temizle
+        document.getElementById('gridSelector').addEventListener('mouseleave', () => {
+            uiCells.forEach(c => c.classList.remove('highlight'));
+        });
+
+        function highlightGrid(x, y) {
+            uiCells.forEach(c => {
+                const cx = parseInt(c.dataset.x);
+                const cy = parseInt(c.dataset.y);
+                c.classList.toggle('highlight', cx <= x && cy <= y);
+            });
+            info.textContent = `Selection: ${x} x ${y}`;
+        }
+
+        const sunAngleInput = document.getElementById('angleInput');
+        const sunAngleSlider = document.getElementById('angleSlider');
+
+        sunAngleInput.addEventListener('change', (e) => {
+            let val = parseFloat(e.target.value);
+            val = Math.max(0, Math.min(90, val));
+            e.target.value = val;
+            targetAngle = val;
+            sunAngleSlider.value = val;
+        });
+
+        sunAngleSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            targetAngle = val;
+            sunAngleInput.value = val.toFixed(1);
+        });
+
+        const azInput = document.getElementById('azimuthInput');
+        const azSlider = document.getElementById('azimuthSlider');
+
+        azInput.addEventListener('change', (e) => {
+            let val = parseFloat(e.target.value);
+            val = Math.max(0, Math.min(360, val));
+            e.target.value = val;
+            panelAzimuth = val;
+            azSlider.value = val;
+            updateSolarPanels(); // Rotate visually
+        });
+
+        azSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            panelAzimuth = val;
+            azInput.value = val;
+            updateSolarPanels(); // Rotate visually
+        });
+
+        // Başlangıç: 90 derece (Tepede)
+        updateSolarCycle(90);
+
+        function setActiveGrid(x, y) {
+            uiCells.forEach(c => {
+                const cx = parseInt(c.dataset.x);
+                const cy = parseInt(c.dataset.y);
+                c.classList.toggle('active', cx <= x && cy <= y);
+            });
+        }
+        
+        // --- UI Listeners (Settings Modal) ---
+        const settingsBtn = document.getElementById('settings-btn');
+        const modalOverlay = document.getElementById('modal-overlay');
+        const closeModalBtn = document.getElementById('close-modal');
+
+        // Modal open/close with transactional behavior
+        function openModal() {
+            modalOverlay.style.display = 'flex';
+            setTimeout(() => {
+                modalOverlay.classList.add('active');
+            }, 10);
+        }
+
+        function closeModal() {
+            modalOverlay.classList.remove('active');
+            setTimeout(() => {
+                modalOverlay.style.display = 'none';
+                // REVERT: Reset inputs to current saved simulation state
+                syncInputsFromGlobals();
+                updateUIFromSimulation();
+            }, 300);
+        }
+
+        function syncInputsFromGlobals() {
+            // Simulation state uses decimal (0.02) for losses, inputs use percentage (2)
+            document.getElementById('param-area').value = panelArea;
+            document.getElementById('param-beta').value = tempCoeff;
+            document.getElementById('param-noct').value = noct;
+            document.getElementById('param-turbidity').value = turbidity;
+            document.getElementById('param-cloud').value = cloudiness;
+            document.getElementById('param-tamb').value = ambientTemp;
+            document.getElementById('param-albedo').value = groundAlbedo;
+            document.getElementById('param-inv-eff').value = inverterEff * 100;
+            document.getElementById('param-cable-loss').value = cableLoss * 100;
+            document.getElementById('param-shade-loss').value = shadeLoss * 100;
+            document.getElementById('param-dirt-loss').value = dirtLoss * 100;
+            document.getElementById('param-mismatch-loss').value = mismatchLoss * 100;
+        }
+
+        settingsBtn.addEventListener('click', openModal);
+        closeModalBtn.addEventListener('click', closeModal);
+        modalOverlay.addEventListener('click', (e) => {
+            if (e.target === modalOverlay) closeModal();
+        });
+
+        // Save Button Listener
+        const saveBtn = document.getElementById('save-settings');
+        if (saveBtn) {
+            saveBtn.addEventListener('click', () => {
+                applySettingsToSimulation();
+                saveToLocalStorage();
+                // Close modal after saving
+                modalOverlay.classList.remove('active');
+                setTimeout(() => { modalOverlay.style.display = 'none'; }, 300);
+            });
+        }
+
+        // --- Incremental UI Updates (Values only, no state change until Save) ---
+        const efficiencySlider = document.getElementById('param-efficiency');
+        const efficiencyVal = document.getElementById('val-efficiency');
+        if (efficiencySlider) {
+            efficiencySlider.addEventListener('input', (e) => {
+                efficiencyVal.textContent = e.target.value + '%';
+            });
+        }
+
+        const areaInput = document.getElementById('param-area');
+        const areaVal = document.getElementById('val-area');
+        if (areaInput) {
+            areaInput.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (val > 0 && areaVal) areaVal.textContent = val.toFixed(1) + 'm²';
+            });
+        }
+
+        const betaSlider = document.getElementById('param-beta');
+        const betaVal = document.getElementById('val-beta');
+        if (betaSlider) {
+            betaSlider.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (betaVal) betaVal.textContent = val.toFixed(2) + '%/°C';
+            });
+        }
+
+        // NOCT - No visual val to update
+        // Linke Turbidity
+        const turbiditySlider = document.getElementById('param-turbidity');
+        const turbidityVal = document.getElementById('val-turbidity');
+        if (turbiditySlider) {
+            turbiditySlider.addEventListener('input', (e) => {
+                if (turbidityVal) turbidityVal.textContent = parseFloat(e.target.value).toFixed(1);
+            });
+        }
+
+        // Cloudiness
+        const cloudSlider = document.getElementById('param-cloud');
+        const cloudVal = document.getElementById('val-cloud');
+        if (cloudSlider) {
+            cloudSlider.addEventListener('input', (e) => {
+                if (cloudVal) cloudVal.textContent = parseFloat(e.target.value).toFixed(2);
+            });
+        }
+
+        // Inverter Efficiency
+        const invEffSlider = document.getElementById('param-inv-eff');
+        const invEffVal = document.getElementById('val-inv-eff');
+        if (invEffSlider) {
+            invEffSlider.addEventListener('input', (e) => {
+                if (invEffVal) invEffVal.textContent = e.target.value + '%';
+            });
+        }
+
+        // Cable Loss
+        const cableLossSlider = document.getElementById('param-cable-loss');
+        const cableLossVal = document.getElementById('val-cable-loss');
+        if (cableLossSlider) {
+            cableLossSlider.addEventListener('input', (e) => {
+                if (cableLossVal) cableLossVal.textContent = e.target.value + '%';
+            });
+        }
+
+        // Shading Loss
+        const shadeLossSlider = document.getElementById('param-shade-loss');
+        const shadeLossVal = document.getElementById('val-shade-loss');
+        if (shadeLossSlider) {
+            shadeLossSlider.addEventListener('input', (e) => {
+                if (shadeLossVal) shadeLossVal.textContent = e.target.value + '%';
+            });
+        }
+
+        // Mismatch Loss
+        const mismatchLossSlider = document.getElementById('param-mismatch-loss');
+        const mismatchLossVal = document.getElementById('val-mismatch-loss');
+        if (mismatchLossSlider) {
+            mismatchLossSlider.addEventListener('input', (e) => {
+                if (mismatchLossVal) mismatchLossVal.textContent = e.target.value + '%';
+            });
+        }
+
+        // --- FINAL INITIALIZATION ---
+        loadFromLocalStorage(); // Initial load
+        setActiveGrid(1, 1);
+
+        let lastTime = 0;
+        const dayOfYear = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
+
+        function updateEnergyPhysics() {
+            // Formula 1: Extraterrestrial (Go)
+            const Go = 1367 * (1 + 0.033 * Math.cos(2 * Math.PI * dayOfYear / 365));
+
+            // Solar Elevation Angle (alpha)
+            // sunElevationRad is the angle from the horizon (0 to PI/2)
+            const alpha = sunElevationRad; 
+            const sinAlpha = Math.sin(alpha);
+            const elevDeg = (alpha * 180 / Math.PI);
+            
+            // Formula 2: Beam Irradiance (Gb)
+            let Gb = 0;
+            if (sinAlpha > 0.01) { // Avoid division by zero or very small numbers near horizon
+                Gb = Go * Math.exp(-turbidity / (0.9 + 9.4 * sinAlpha));
+            }
+
+            // Formula 3: Diffuse Irradiance (Gd)
+            // Fix: Old formula was Gb * 0.2442 * turbidity which caused huge values.
+            // Better clear sky approximation: Gd is roughly 10% of Go for clear skies, 
+            // filtered by turbidity and air mass.
+            const Gd = Go * 0.1 * Math.exp(-turbidity / (0.9 + 9.4 * sinAlpha));
+
+            // Panel Geometry (Tilt beta = 60 deg from horizontal, Azimuth phi)
+            const beta = Math.PI / 3; 
+            const phi = panelAzimuth * Math.PI / 180;
+
+            // AOI (theta) - Dot Product of Sun VS Panel Normal
+            const sunDir = new THREE.Vector3().copy(sunLight.position).normalize();
+            
+            // Rotated normal: Original Normal is (0, sin(beta), cos(beta))
+            // Rotating it around Y by phi gives:
+            const nx = Math.cos(beta) * Math.sin(phi);
+            const ny = Math.sin(beta);
+            const nz = Math.cos(beta) * Math.cos(phi);
+            const panelNormal = new THREE.Vector3(nx, ny, nz).normalize();
+
+            const cosTheta = Math.max(0, sunDir.dot(panelNormal));
+            const thetaRad = Math.acos(cosTheta);
+            const thetaDeg = thetaRad * 180 / Math.PI;
+
+            // Formula 4: Ground Albedo (Gr)
+            const Gr = (Gb + Gd) * groundAlbedo * (1 - Math.cos(beta)) / 2;
+
+            // Formula 5: Total on Panel (Gpanel)
+            const Gpanel = (Gb * cosTheta) + (Gd * (1 + Math.cos(beta)) / 2) + Gr;
+
+            // Formula 6: Effective (Geff)
+            const Geff = Gpanel * (1 - 0.75 * Math.pow(cloudiness, 3.4));
+
+            // Formula 7: Cell Temperature (Tcell)
+            const Tcell = ambientTemp + (Geff * (noct - 20) / 800);
+
+            // Formula 8: Real Efficiency (eff_real)
+            const baseEff = parseFloat(document.getElementById('param-efficiency').value) / 100;
+            const effReal = baseEff * (1 + (tempCoeff / 100) * (Tcell - 25));
+
+            // Formula 9: Performance Ratio (PR)
+            const pr = (1 - cableLoss) * inverterEff * (1 - shadeLoss) * (1 - dirtLoss) * (1 - mismatchLoss);
+
+            // Formula 10: Total Power (P)
+            const N = lastGridX * lastGridY;
+            const totalArea = panelArea * N;
+            const P = Geff * totalArea * effReal * pr;
+
+            // Yield Estimation (Fix: Using standard kWp based yield formula)
+            // Long term yield = System Capacity (kWp) * PSH * 365 * PR
+            const baseEffVal = parseFloat(document.getElementById('param-efficiency').value) / 100;
+            const kwp = (totalArea * 1000 * baseEffVal) / 1000; // Peak capacity at 1000W/m2 (kWp)
+            
+            // Yearly avg PSH (Peak Sun Hours) ~ 4.2 adjusted by cloudiness
+            const pshAdj = 4.2 * (1 - 0.75 * Math.pow(cloudiness, 1.5));
+            
+            // Orientation Factor (Long term): Yield depends on fixed Azimuth, not current sun angle.
+            // Optimal Orientation is 0° (South). North (180°) is ~50% less efficient yearly.
+            const orientationFactor = 0.75 + 0.25 * Math.cos(phi);
+            
+            const yieldYearMWh = (kwp * pshAdj * 365 * pr * orientationFactor) / 1000;
+            
+            // Simple Payback (Approximate)
+            // System Cost: ~$1200 per kWp installed
+            // Energy Value: ~$0.15 per kWh (Savings)
+            const systemCost = kwp * 1200;
+            const yearlySavings = (yieldYearMWh * 1000) * 0.15;
+            const payback = yearlySavings > 0 ? (systemCost / yearlySavings) : 0;
+
+            // Update HUD
+            document.getElementById('hud-elev').textContent = elevDeg.toFixed(1) + '°';
+            document.getElementById('hud-aoi').textContent = thetaDeg.toFixed(1) + '°';
+            document.getElementById('hud-gb').textContent = Math.round(Gb);
+            document.getElementById('hud-gd').textContent = Math.round(Gd);
+            document.getElementById('hud-gr').textContent = Math.round((Gb + Gd) * groundAlbedo * (1 - Math.cos(beta)) / 2);
+            document.getElementById('hud-geff').textContent = Math.round(Geff);
+            document.getElementById('hud-tcell').textContent = Tcell.toFixed(1) + '°C';
+            document.getElementById('hud-eff-real').textContent = (effReal * 100).toFixed(1) + '%';
+            
+            if (P > 1000) {
+                document.getElementById('hud-pwr').innerHTML = (P / 1000).toFixed(2) + ' <span class="hud-unit">kW</span>';
+            } else {
+                document.getElementById('hud-pwr').innerHTML = Math.round(P) + ' <span class="hud-unit">W</span>';
+            }
+
+            document.getElementById('hud-kwp').textContent = kwp.toFixed(2) + ' kWp';
+            document.getElementById('hud-yield12').textContent = yieldYearMWh.toFixed(2) + ' MWh';
+            document.getElementById('hud-payback').textContent = payback > 0 ? payback.toFixed(1) + ' Years' : '--';
+        }
+
+        function animate(time) {
+            const deltaTime = (time - lastTime) / 1000;
+            lastTime = time;
+
+            requestAnimationFrame(animate);
+            
+            // Solar Physics Update
+            updateEnergyPhysics();
+
+            // Zaman geçişi (Lerp)
+            if (Math.abs(currentAngle - targetAngle) > 0.01) {
+                currentAngle += (targetAngle - currentAngle) * 0.05;
+                updateSolarCycle(currentAngle);
+            }
+
+            // Güneş paneli animasyonlarını güncelle
+            solarFieldGroup.children.forEach((panel) => {
+                // 1. Ölçek animasyonu (Scaling) - Area scale ile çarpıyoruz
+                const currentScale = panel.scale.x;
+                const areaScale = panel.userData.areaScale || 1;
+                const targetScale = (panel.userData.targetScale || 1) * areaScale;
+                const scaleStep = (targetScale - currentScale) * 0.1;
+                panel.scale.set(currentScale + scaleStep, currentScale + scaleStep, currentScale + scaleStep);
+
+                // 2. Pozisyon animasyonu (Sliding)
+                const currentX = panel.position.x;
+                const targetX = panel.userData.targetX ?? currentX;
+                const currentZ = panel.position.z;
+                const targetZ = panel.userData.targetZ ?? currentZ;
+                
+                panel.position.x = currentX + (targetX - currentX) * 0.1;
+                panel.position.z = currentZ + (targetZ - currentZ) * 0.1;
+
+                // 3. Işık Açısı ve Gizli Işın Hesaplama
+                const sunWorldPos = new THREE.Vector3().copy(sunGroup.position);
+                const panelWorldPos = new THREE.Vector3();
+                panel.getWorldPosition(panelWorldPos);
+                panelWorldPos.y += 2.5; // Panel merkezine hizala
+
+                // Işını güncelle
+                const ray = panel.getObjectByName("hiddenSolarRay");
+                if (ray) {
+                    const localSunPos = panel.worldToLocal(sunWorldPos.clone());
+                    const localCenterPos = new THREE.Vector3(0, 2.5, 0);
+                    ray.geometry.setFromPoints([localCenterPos, localSunPos]);
+                    ray.geometry.verticesNeedUpdate = true;
+                }
+
+                // Açı hesapla (Dot Product)
+                // Panel Normali: Tilt -PI/3 (60 deg). Normal = (0, sin(60), cos(60)) = (0, 0.866, 0.5)
+                const panelNormal = new THREE.Vector3(0, 0.866, 0.5).normalize();
+                const sunDir = new THREE.Vector3().subVectors(sunWorldPos, panelWorldPos).normalize();
+                
+                const dot = panelNormal.dot(sunDir);
+                const angleIncidence = Math.acos(Math.max(-1, Math.min(1, dot))) * (180 / Math.PI);
+                
+                // Kullanıcı isteği: Dik açı = 90 derece olsun (90 - incidence)
+                const surfaceAngle = 90 - angleIncidence;
+                
+                // Veriyi sakla
+                panel.userData.incidenceAngle = surfaceAngle;
+
+                // 4. Yok olanları temizle
+                if (panel.userData.isDisappearing && panel.scale.x < 0.01) {
+                    solarFieldGroup.remove(panel);
+                }
+            });
+
+            // Top-left HUD güncelle (Gerçek zamanlı açı göstergesi)
+            const angleDisplay = document.getElementById('angleDisplay');
+            if (angleDisplay && solarFieldGroup.children.length > 0) {
+                const firstPanel = solarFieldGroup.children[0];
+                if (firstPanel && firstPanel.userData.incidenceAngle !== undefined) {
+                    const angle = firstPanel.userData.incidenceAngle;
+                    // Eğer yüzey açısı 0'dan büyükse ışık alıyordur (dik vurduğunda 90)
+                    if (sunGroup.visible && angle > 0) {
+                        angleDisplay.textContent = angle.toFixed(1);
+                        angleDisplay.style.color = "#4a9eff";
+                    } else {
+                        angleDisplay.textContent = "OFFSET";
+                        angleDisplay.style.color = "#ff4a4a";
+                    }
+                }
+            } else if (angleDisplay) {
+                angleDisplay.textContent = "--.-";
+            }
+            
+            controls.update();
+
+            scene.children.forEach(obj => {
+                if (obj.userData.cloudSpeed) {
+                    obj.position.x += obj.userData.cloudSpeed;
+                    if (obj.position.x > 250) obj.position.x = -250;
+                }
+            });
+
+            // Güneş ışınlarını döndür (pivotları döndür)
+            if (sunGroup) {
+                sunGroup.children.forEach((child, i) => {
+                    if (i > 0) { // Sadece pivotları döndür
+                        child.rotation.z += child.userData.rotationSpeed || 0.01;
+                        child.rotation.y += (child.userData.rotationSpeed || 0.01) * 0.5;
+                    }
+                });
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
