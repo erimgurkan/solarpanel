@@ -398,9 +398,57 @@
         input[type=range].param-slider::-webkit-slider-thumb:hover {
             transform: scale(1.2);
         }
+
+        /* --- DESKTOP ONLY WARNING --- */
+        #mobile-warning {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #0f1113;
+            z-index: 9999;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            text-align: center;
+            font-family: 'Inter', sans-serif;
+            color: #e2e2e2;
+        }
+
+        @media (max-width: 1024px) {
+            #mobile-warning { display: flex; }
+            #sidebar-right, #settings-btn, #modal-overlay { display: none !important; }
+        }
+
+        .warning-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            color: #4a9eff;
+        }
+        .warning-title {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 12px;
+            color: #fff;
+        }
+        .warning-text {
+            font-size: 16px;
+            color: #888;
+            line-height: 1.6;
+            max-width: 400px;
+        }
     </style>
 </head>
 <body>
+    <div id="mobile-warning">
+        <div class="warning-icon">💻</div>
+        <div class="warning-title">Desktop Only Experience</div>
+        <div class="warning-text">
+            This simulation is designed for high-performance desktop browsers. 
+            Please switch to a computer for the best visual and technical experience.
+        </div>
+    </div>
+
     <div id="sidebar-right">
         <!-- SOLAR ARRAY LAYOUT -->
         <div id="ui-container">
