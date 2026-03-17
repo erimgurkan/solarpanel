@@ -458,7 +458,6 @@
                 <div class="hud-row" style="margin-top:4px; border-top:1px solid #333; padding-top:4px;"><span class="hud-label" style="font-size:8px;">SYSTEM METRICS:</span></div>
                 <div class="hud-row"><span class="hud-label">Capacity (STC):</span><span class="hud-value" id="hud-kwp" style="color:#6fb6ff">0.0 kWp</span></div>
                 <div class="hud-row"><span class="hud-label">1-Year Yield:</span><span class="hud-value" id="hud-yield12" style="color:#6fb6ff">0.0 MWh</span></div>
-                <div class="hud-row"><span class="hud-label">ROI (Years):</span><span class="hud-value" id="hud-payback" style="color:#6fb6ff">0.0</span></div>
             </div>
             <div class="hud-section">
                 <div class="hud-section-title">Irradiance (W/m²)</div>
@@ -1546,7 +1545,12 @@
             const Tcell = ambientTemp + (Geff * (noct - 20) / 800);
 
             // Formula 8: Real Efficiency (eff_real)
-            const baseEff = parseFloat(document.getElementById('param-efficiency').value) / 100;
+            const cellType = document.getElementById('param-cell-type').value;
+            let cellTypeMult = 1.0;
+            if (cellType === 'poly') cellTypeMult = 0.85;
+            if (cellType === 'thin') cellTypeMult = 0.60;
+
+            const baseEff = (parseFloat(document.getElementById('param-efficiency').value) / 100) * cellTypeMult;
             const effReal = baseEff * (1 + (tempCoeff / 100) * (Tcell - 25));
 
             // Formula 9: Performance Ratio (PR)
@@ -1559,8 +1563,7 @@
 
             // Yield Estimation (Fix: Using standard kWp based yield formula)
             // Long term yield = System Capacity (kWp) * PSH * 365 * PR
-            const baseEffVal = parseFloat(document.getElementById('param-efficiency').value) / 100;
-            const kwp = (totalArea * 1000 * baseEffVal) / 1000; // Peak capacity at 1000W/m2 (kWp)
+            const kwp = (totalArea * 1000 * baseEff) / 1000; // Peak capacity at 1000W/m2 (kWp)
             
             // Yearly avg PSH (Peak Sun Hours) ~ 4.2 adjusted by cloudiness
             const pshAdj = 4.2 * (1 - 0.75 * Math.pow(cloudiness, 1.5));
@@ -1571,13 +1574,6 @@
             
             const yieldYearMWh = (kwp * pshAdj * 365 * pr * orientationFactor) / 1000;
             
-            // Simple Payback (Approximate)
-            // System Cost: ~$1200 per kWp installed
-            // Energy Value: ~$0.15 per kWh (Savings)
-            const systemCost = kwp * 1200;
-            const yearlySavings = (yieldYearMWh * 1000) * 0.15;
-            const payback = yearlySavings > 0 ? (systemCost / yearlySavings) : 0;
-
             // Update HUD
             document.getElementById('hud-elev').textContent = elevDeg.toFixed(1) + '°';
             document.getElementById('hud-aoi').textContent = thetaDeg.toFixed(1) + '°';
@@ -1596,7 +1592,6 @@
 
             document.getElementById('hud-kwp').textContent = kwp.toFixed(2) + ' kWp';
             document.getElementById('hud-yield12').textContent = yieldYearMWh.toFixed(2) + ' MWh';
-            document.getElementById('hud-payback').textContent = payback > 0 ? payback.toFixed(1) + ' Years' : '--';
         }
 
         function animate(time) {
